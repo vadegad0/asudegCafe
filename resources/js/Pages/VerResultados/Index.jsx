@@ -330,33 +330,47 @@ export default function ListarTorneos({
         <th className="px-4 py-2">Rojas 🟥</th>
     </tr>
 </thead>
-<tbody>
-    {tablaJuegoLimpio?.length > 0 ? (
-        tablaJuegoLimpio.map((resultado, index) => (
-            <tr
-                key={index}
-                className={`${
-                    index % 2 === 0
-                        ? "bg-gradient-to-r from-green-50 to-green-100"
-                        : "bg-white"
-                } hover:bg-green-200 transition-colors`}
-            >
-                <td className="px-4 py-2 font-bold text-center border">{index + 1}</td>
-                <td className="px-4 py-2 font-semibold text-center border">{resultado.nombreEquipo}</td>
-                <td className="px-4 py-2 text-center border">{resultado.nombreCompleto}</td>
-                <td className="px-4 py-2 text-center border">{resultado.FechaPartido}</td>
-                <td className="px-4 py-2 font-bold text-center text-yellow-600 border">{resultado.tarjetas_amarillas}</td>
-                <td className="px-4 py-2 font-bold text-center text-red-600 border">{resultado.tarjetas_rojas}</td>
-            </tr>
-        ))
-    ) : (
+{Object.entries(tablaJuegoLimpio).map(([fecha, jugadores]) => (
+  <div key={fecha} className="mb-6">
+    <h3 className="mb-2 text-xl font-bold text-green-700">
+      Fecha: {fecha}
+    </h3>
+    <table className="min-w-full border border-gray-300">
+      <thead className="text-white bg-green-600">
         <tr>
-            <td colSpan="6" className="px-4 py-2 text-center border">
-                No hay resultados disponibles
-            </td>
+          <th className="px-4 py-2">Jugador</th>
+          <th className="px-4 py-2">Equipo</th>
+          <th className="px-4 py-2">Amarillas 🟨</th>
+          <th className="px-4 py-2">Rojas 🟥</th>
+          <th className="px-4 py-2">Estado</th>
         </tr>
-    )}
-</tbody>
+      </thead>
+      <tbody>
+        {jugadores.map((jugador, index) => (
+          <tr key={index} className="text-center border-b">
+            <td className="px-4 py-2">{jugador.jugadorNombre}</td>
+            <td className="px-4 py-2">{jugador.nombreEquipo}</td>
+            <td className="px-4 py-2 font-bold text-yellow-600">
+              {jugador.tarjetas_amarillas}
+            </td>
+            <td className="px-4 py-2 font-bold text-red-600">
+              {jugador.tarjetas_rojas}
+            </td>
+            <td className="px-4 py-2">
+              {jugador.suspendido ? (
+                <span className="font-bold text-red-600">{jugador.motivo}</span>
+              ) : (
+                <span className="font-semibold text-green-600">Disponible</span>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+))}
+
+
 
 
                     <h2 className="my-10 font-extrabold tracking-wide text-center uppercase text-primary">

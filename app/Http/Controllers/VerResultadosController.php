@@ -193,33 +193,110 @@ $resultados = DB::table('resultados_partidos as rs')
             ->orderBy('goles', 'desc')
             ->get();
 
-$tablaJuegoLimpio = DB::table('resultados_partidos as rs')
-    ->join('programaciones_faces as pf', 'rs.fk_programaciones_faces_id', '=', 'pf.id')
-    ->join('jugadores as j', 'rs.fk_jugador_id', '=', 'j.id')
-    ->join('equipos as e', 'j.fk_equipo', '=', 'e.id')
-    ->join('resultado_sorteos as rso', 'e.id', '=', 'rso.fk_equipo')
-    ->join('torneo as t', 'rso.fk_torneo', '=', 't.id')
-    ->where('t.id', $torneo_id)
-    ->select(
-        'j.nombreCompleto',
-        'e.nombreEquipo',
-        'pf.FechaPartido',
-        DB::raw('rs.tarjetas_amarillas'),
-        DB::raw('rs.tarjetas_rojas')
-    )
-    ->where(function ($query) {
-        $query->where('rs.tarjetas_amarillas', '>', 0)
-              ->orWhere('rs.tarjetas_rojas', '>', 0);
-    })
-    ->orderBy('pf.FechaPartido', 'desc')
-    ->orderBy('rs.tarjetas_amarillas', 'desc')
-    ->orderBy('rs.tarjetas_rojas', 'desc')
-    ->get();
+        /** ================================
+         *  5. Juego Limpio con Suspensiones
+         *  ================================ */
+/**
+         * TABLA JUEGO LIMPIO - DETECCIÓN DE SUSPENSIONES
+         */
+  /**
+         * Consulta para juego limpio con tarjetas
+         * - Incluimos equipo, jugador, fecha y tarjetas
+         * - Ordenado primero por fecha DESC (reciente primero)
+         */
+        $tablaJuegoLimpioRaw = DB::table('resultados_partidos as rs')
+            ->join('programaciones_faces as pf', 'rs.fk_programaciones_faces_id', '=', 'pf.id')
+            ->join('jugadores as j', 'rs.fk_jugador_id', '=', 'j.id')
+            ->join('equipos as e', 'j.fk_equipo', '=', 'e.id')
+            ->join('resultado_sorteos as rso', 'e.id', '=', 'rso.fk_equipo')
+            ->join('torneo as t', 'rso.fk_torneo', '=', 't.id')
+            ->where('t.id', $torneo_id)
+            ->select(
+                'j.id as jugador_id',
+                'j.nombreCompleto as jugadorNombre',
+                'e.id as equipo_id',
+                'e.nombreEquipo',
+                'pf.FechaPartido',
+                DB::raw('rs.tarjetas_amarillas'),
+                DB::raw('rs.tarjetas_rojas')
+            )
+            ->where(function ($query) {
+                $query->where('rs.tarjetas_amarillas', '>', 0)
+                      ->orWhere('rs.tarjetas_rojas', '>', 0);
+            })
+            ->orderBy('pf.FechaPartido', 'desc') // Más reciente primero
+            ->orderBy('e.nombreEquipo', 'asc')
+            ->orderBy('j.nombreCompleto', 'asc')
+            ->get();
 
+        /**
+         * Estructura agrupada:
+         * [
+         *   '2025-09-15' => [
+         *       [jugador y datos],
+         *       [jugador y datos]
+         *   ],
+         *   '2025-09-10' => [...]
+         * ]
+         */
+        $tablaAgrupada = [];
+        foreach ($tablaJuegoLimpioRaw as $partido) {
+            $fecha = $partido->FechaPartido;
 
+            // Agrupamos por fecha
+            if (!isset($tablaAgrupada[$fecha])) {
+                $tablaAgrupada[$fecha] = [];
+            }
 
-    //dd($tablaJuegoLimpio);
+            $tablaAgrupada[$fecha][] = $partido;
+        }
 
+        /**
+         * Lógica para aplicar suspensiones
+         */
+        $suspensiones = [];
+        foreach ($tablaAgrupada as $fecha => $partidos) {
+            foreach ($partidos as $partido) {
+                $jugadorId = $partido->jugador_id;
+
+                // Inicializamos si el jugador no existe aún
+                if (!isset($suspensiones[$jugadorId])) {
+                    $suspensiones[$jugadorId] = [
+                        'amarillas' => 0,
+                        'suspendido' => false
+                    ];
+                }
+
+                // Reseteamos por partido
+                $partido->suspendido = false;
+                $partido->motivo = null;
+
+                // 1. Roja directa
+                if ($partido->tarjetas_rojas > 0) {
+                    $partido->suspendido = true;
+                    $partido->motivo = 'Roja directa';
+                    $suspensiones[$jugadorId]['amarillas'] = 0; // Reinicia
+                    continue;
+                }
+
+                // 2. Dos amarillas en el mismo partido
+                if ($partido->tarjetas_amarillas >= 2) {
+                    $partido->suspendido = true;
+                    $partido->motivo = 'Dos amarillas en el mismo partido';
+                    $suspensiones[$jugadorId]['amarillas'] = 0; // Reinicia
+                    continue;
+                }
+
+                // 3. Dos amarillas acumuladas en partidos distintos
+                $suspensiones[$jugadorId]['amarillas'] += $partido->tarjetas_amarillas;
+
+                if ($suspensiones[$jugadorId]['amarillas'] >= 2) {
+                    $partido->suspendido = true;
+                    $partido->motivo = 'Dos amarillas acumuladas en partidos diferentes';
+                    $suspensiones[$jugadorId]['amarillas'] = 0; // Reinicia
+                }
+            }
+        }
 
             $observaciones = DB::table('resultados_partidos as rs')
             ->join('programaciones_faces as pf', 'rs.fk_programaciones_faces_id', '=', 'pf.id')
@@ -250,7 +327,7 @@ $tablaJuegoLimpio = DB::table('resultados_partidos as rs')
             'torneo' => $torneo,
             'resultados' => $resultados,
             'resultadosGoles' => $resultadosGoles,
-            'tablaJuegoLimpio' => $tablaJuegoLimpio,
+            'tablaJuegoLimpio' => $tablaAgrupada,
             'premiacion' => $premiacion,
             'observaciones' => $observaciones
         ]);
