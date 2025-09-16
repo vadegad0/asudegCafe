@@ -16,6 +16,7 @@ export default function ListarTorneos({
     observaciones,
 }) {
     const formatDate = (dateString) => {
+        if (!dateString) return "-";
         const date = new Date(dateString);
         const daysOfWeek = [
             "Domingo",
@@ -49,6 +50,19 @@ export default function ListarTorneos({
         return `${dayOfWeek} ${day} ${month} de ${year}`;
     };
 
+    const formatDateShort = (dateString) => {
+        if (!dateString) return "-";
+        try {
+            return new Date(dateString).toLocaleDateString("es-CO", {
+                year: "numeric",
+                month: "2-digit",
+                day: "2-digit",
+            });
+        } catch (e) {
+            return dateString;
+        }
+    };
+
     useEffect(() => {
         const jsConfetti = new JSConfetti();
         jsConfetti.addConfetti({
@@ -73,13 +87,14 @@ export default function ListarTorneos({
                 "🕺", // Hombre bailando
                 "💃", // Mujer bailando
                 "🎶", // Notas musicales
-            ], // Ajusta este valor según la duración deseada
+            ],
         });
     }, []);
+
     const handleDownloadPDF = () => {
         const element = document.getElementById("pdf-content");
         const opt = {
-            margin: [0, 1, 1, 1], // Márgenes ajustados
+            margin: [0, 1, 1, 1],
             filename: "ResultadosTorneo.pdf",
             image: { type: "jpeg", quality: 0.98 },
             html2canvas: { scale: 2 },
@@ -87,6 +102,19 @@ export default function ListarTorneos({
         };
         html2pdf().set(opt).from(element).save();
     };
+
+    // Estado de filas expandibles para goleadores
+    const [expandedGoleador, setExpandedGoleador] = useState({});
+    const toggleGoleador = (id) =>
+        setExpandedGoleador((p) => ({ ...p, [id]: !p[id] }));
+
+    // Asegurarnos de tener un array para mapear (Inertia puede enviar objetos)
+    const goleadores = resultadosGoles
+        ? Array.isArray(resultadosGoles)
+            ? resultadosGoles
+            : Object.values(resultadosGoles)
+        : [];
+
     return (
         <>
             <Header auth={auth}></Header>
@@ -108,38 +136,42 @@ export default function ListarTorneos({
                 >
                     <div className="text-center ">
                         <div className="flex items-center justify-center py-8">
-                            <img
-                                src={`/storage/${torneo[0].imgBannerSuperior}`}
-                                alt={torneo[0].nombreTorneo}
-                                className="w-full h-auto max-w-lg"
-                            />
+                            {torneo && torneo[0] && torneo[0].imgBannerSuperior && (
+                                <img
+                                    src={`/storage/${torneo[0].imgBannerSuperior}`}
+                                    alt={torneo[0].nombreTorneo}
+                                    className="w-full h-auto max-w-lg"
+                                />
+                            )}
                         </div>
-                        <h2 className="text-sm text-primary sm:text-base md:text-lg lg:text-xl xl:text-2xl 2xl:text-2xl">
-                            {torneo[0].nombreTorneo} <br />
-                            {new Date(torneo[0].fechaInicio).toLocaleDateString(
-                                "es-CO",
-                                {
+                        {torneo && torneo[0] && (
+                            <h2 className="text-sm text-primary sm:text-base md:text-lg lg:text-xl xl:text-2xl 2xl:text-2xl">
+                                {torneo[0].nombreTorneo} <br />
+                                {new Date(
+                                    torneo[0].fechaInicio
+                                ).toLocaleDateString("es-CO", {
                                     month: "long",
                                     day: "numeric",
-                                }
-                            ) +
-                                " al " +
-                                new Date(torneo[0].fechaFin).toLocaleDateString(
-                                    "es-CO",
-                                    {
+                                }) +
+                                    " al " +
+                                    new Date(
+                                        torneo[0].fechaFin
+                                    ).toLocaleDateString("es-CO", {
                                         month: "long",
                                         day: "numeric",
                                         year: "numeric",
-                                    }
-                                )}{" "}
-                            <br />
-                            {torneo[0].caracteristicas} <br />
-                            Apoyo:{" "}
-                            <span className="font-semibold">
-                                {torneo[0].ApoyoPrincipal}
-                            </span>
-                        </h2>
+                                    })}{" "}
+                                <br />
+                                {torneo[0].caracteristicas} <br />
+                                Apoyo:{" "}
+                                <span className="font-semibold">
+                                    {torneo[0].ApoyoPrincipal}
+                                </span>
+                            </h2>
+                        )}
                     </div>
+
+                    {/* -- Resultados / Premiacion / Tabla de Puntos etc (sin cambios) */}
                     <h2 className="my-10 font-extrabold tracking-wide text-center uppercase text-primary">
                         <span className="block text-3xl sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl">
                             <i className="fa-solid fa-futbol"></i>
@@ -187,6 +219,7 @@ export default function ListarTorneos({
                         </div>
                     </div>
 
+                    {/* Tabla de Puntos */}
                     <h2 className="my-10 font-extrabold tracking-wide text-center uppercase text-primary">
                         <span className="block text-3xl sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl">
                             Tabla de Puntos 🏆
@@ -314,65 +347,64 @@ export default function ListarTorneos({
                         </div>
                     </div>
 
+                    {/* Tabla de Juego Limpio (sin cambios) */}
                     <h2 className="my-10 font-extrabold tracking-wide text-center uppercase text-primary">
                         <span className="block text-3xl sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl">
                             Tabla de Juego Limpio ⚽
                         </span>
                     </h2>
 
-<thead>
-    <tr className="text-sm font-semibold tracking-wide text-center text-white uppercase border-b border-gray-600 bg-gradient-to-r from-green-700 to-green-500 sm:text-base md:text-lg">
-        <th className="px-4 py-2">#</th>
-        <th className="px-4 py-2">Equipo</th>
-        <th className="px-4 py-2">Jugador</th>
-        <th className="px-4 py-2">Fecha</th>
-        <th className="px-4 py-2">Amarillas 🟨</th>
-        <th className="px-4 py-2">Rojas 🟥</th>
-    </tr>
-</thead>
-{Object.entries(tablaJuegoLimpio).map(([fecha, jugadores]) => (
-  <div key={fecha} className="mb-6">
-    <h3 className="mb-2 text-xl font-bold text-green-700">
-      Fecha: {fecha}
-    </h3>
-    <table className="min-w-full border border-gray-300">
-      <thead className="text-white bg-green-600">
-        <tr>
-          <th className="px-4 py-2">Jugador</th>
-          <th className="px-4 py-2">Equipo</th>
-          <th className="px-4 py-2">Amarillas 🟨</th>
-          <th className="px-4 py-2">Rojas 🟥</th>
-          <th className="px-4 py-2">Estado</th>
-        </tr>
-      </thead>
-      <tbody>
-        {jugadores.map((jugador, index) => (
-          <tr key={index} className="text-center border-b">
-            <td className="px-4 py-2">{jugador.jugadorNombre}</td>
-            <td className="px-4 py-2">{jugador.nombreEquipo}</td>
-            <td className="px-4 py-2 font-bold text-yellow-600">
-              {jugador.tarjetas_amarillas}
-            </td>
-            <td className="px-4 py-2 font-bold text-red-600">
-              {jugador.tarjetas_rojas}
-            </td>
-            <td className="px-4 py-2">
-              {jugador.suspendido ? (
-                <span className="font-bold text-red-600">{jugador.motivo}</span>
-              ) : (
-                <span className="font-semibold text-green-600">Disponible</span>
-              )}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  </div>
-))}
+                    <thead>
+                        <tr className="text-sm font-semibold tracking-wide text-center text-white uppercase border-b border-gray-600 bg-gradient-to-r from-green-700 to-green-500 sm:text-base md:text-lg">
+                            <th className="px-4 py-2">#</th>
+                            <th className="px-4 py-2">Equipo</th>
+                            <th className="px-4 py-2">Jugador</th>
+                            <th className="px-4 py-2">Fecha</th>
+                            <th className="px-4 py-2">Amarillas 🟨</th>
+                            <th className="px-4 py-2">Rojas 🟥</th>
+                        </tr>
+                    </thead>
+                    {Object.entries(tablaJuegoLimpio).map(([fecha, jugadores]) => (
+                        <div key={fecha} className="mb-6">
+                            <h3 className="mb-2 text-xl font-bold text-green-700">
+                                Fecha: {fecha}
+                            </h3>
+                            <table className="min-w-full border border-gray-300">
+                                <thead className="text-white bg-green-600">
+                                    <tr>
+                                        <th className="px-4 py-2">Jugador</th>
+                                        <th className="px-4 py-2">Equipo</th>
+                                        <th className="px-4 py-2">Amarillas 🟨</th>
+                                        <th className="px-4 py-2">Rojas 🟥</th>
+                                        <th className="px-4 py-2">Estado</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {jugadores.map((jugador, index) => (
+                                        <tr key={index} className="text-center border-b">
+                                            <td className="px-4 py-2">{jugador.jugadorNombre}</td>
+                                            <td className="px-4 py-2">{jugador.nombreEquipo}</td>
+                                            <td className="px-4 py-2 font-bold text-yellow-600">
+                                                {jugador.tarjetas_amarillas}
+                                            </td>
+                                            <td className="px-4 py-2 font-bold text-red-600">
+                                                {jugador.tarjetas_rojas}
+                                            </td>
+                                            <td className="px-4 py-2">
+                                                {jugador.suspendido ? (
+                                                    <span className="font-bold text-red-600">{jugador.motivo}</span>
+                                                ) : (
+                                                    <span className="font-semibold text-green-600">Disponible</span>
+                                                )}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    ))}
 
-
-
-
+                    {/* Observaciones (sin cambios) */}
                     <h2 className="my-10 font-extrabold tracking-wide text-center uppercase text-primary">
                         <span className="block text-3xl sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl">
                             Observaciones 📋
@@ -447,6 +479,7 @@ export default function ListarTorneos({
                         </div>
                     </div>
 
+                    {/* --- NUEVA SECCIÓN: Tabla de Goles mejorada --- */}
                     <h2 className="my-10 font-extrabold tracking-wide text-center uppercase text-primary">
                         <span className="block text-3xl sm:text-4xl md:text-5xl lg:text-6xl xl:text-7xl">
                             Tabla de Goles ⚽
@@ -460,58 +493,78 @@ export default function ListarTorneos({
                                     <thead>
                                         <tr className="text-sm font-semibold tracking-wide text-left text-white uppercase border-b border-gray-600 bg-gradient-to-r from-black to-gray-800 sm:text-base md:text-lg">
                                             <th className="px-4 py-2">#</th>
-                                            <th className="px-4 py-2">
-                                                Equipo
-                                            </th>
-                                            <th className="px-4 py-2">
-                                                Jugador
-                                            </th>
-                                            <th className="px-4 py-2">
-                                                Numero Goles
-                                            </th>
+                                            <th className="px-4 py-2">Equipo</th>
+                                            <th className="px-4 py-2">Jugador</th>
+                                            <th className="px-4 py-2">Goles</th>
+                                            <th className="px-4 py-2">Primer Gol</th>
+                                            <th className="px-4 py-2">Último Gol</th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {resultadosGoles ? (
-                                            resultadosGoles.map(
-                                                (resultado, index) => (
-                                                    <tr
-                                                        key={index}
-                                                        className={`${
-                                                            index % 2 === 0
-                                                                ? "bg-gradient-to-r from-gray-100 to-gray-50"
-                                                                : "bg-white"
-                                                        } hover:bg-gray-200`}
-                                                    >
-                                                        <td className="px-4 py-2 border">
-                                                            {index + 1}
-                                                        </td>
-                                                        <td className="px-4 py-2 border">
-                                                            {
-                                                                resultado.nombreEquipo
-                                                            }
-                                                        </td>
-                                                        <td className="px-4 py-2 border">
-                                                            {
-                                                                resultado.nombreCompleto
-                                                            }
-                                                        </td>
-                                                        <td className="px-4 py-2 border">
-                                                            {resultado.goles}
-                                                        </td>
-                                                    </tr>
-                                                )
-                                            )
-                                        ) : (
+                                        {goleadores.length === 0 ? (
                                             <tr>
-                                                <td
-                                                    colSpan="13"
-                                                    className="px-4 py-2 text-center border"
-                                                >
-                                                    No hay resultados
-                                                    disponibles
+                                                <td colSpan="6" className="px-4 py-2 text-center border">
+                                                    No hay resultados disponibles
                                                 </td>
                                             </tr>
+                                        ) : (
+                                            goleadores.map((resultado, index) => (
+                                                <React.Fragment key={resultado.jugador_id ?? index}>
+                                                    <tr
+                                                        className={`${
+                                                            index % 2 === 0 ? "bg-gradient-to-r from-gray-100 to-gray-50" : "bg-white"
+                                                        } hover:bg-gray-200`}
+                                                    >
+                                                        <td className="px-4 py-2 border">{index + 1}</td>
+                                                        <td className="px-4 py-2 border">{resultado.nombreEquipo}</td>
+                                                        <td className="px-4 py-2 border">
+                                                            <button onClick={() => toggleGoleador(resultado.jugador_id)} className="font-semibold underline">
+                                                                {resultado.nombreCompleto}
+                                                            </button>
+                                                        </td>
+                                                        <td className="px-4 py-2 border">{resultado.goles ?? 0}</td>
+                                                        <td className="px-4 py-2 border">{resultado.primera_fecha ? formatDateShort(resultado.primera_fecha) : "-"}</td>
+                                                        <td className="px-4 py-2 border">{resultado.ultima_fecha ? formatDateShort(resultado.ultima_fecha) : "-"}</td>
+                                                    </tr>
+
+                                                    {expandedGoleador[resultado.jugador_id] && (
+                                                        <tr>
+                                                            <td colSpan="6" className="px-4 py-2 bg-gray-50">
+                                                                <div className="p-4">
+                                                                    <h4 className="mb-2 font-semibold">Detalle por partido</h4>
+
+                                                                    <div className="overflow-x-auto">
+                                                                        <table className="w-full text-sm">
+                                                                            <thead>
+                                                                                <tr className="text-left">
+                                                                                    <th className="px-2">Fecha</th>
+                                                                                    <th className="px-2">Goles</th>
+                                                                                    <th className="px-2">Lugar / Obs.</th>
+                                                                                </tr>
+                                                                            </thead>
+                                                                            <tbody>
+                                                                                {resultado.partidos && resultado.partidos.length > 0 ? (
+                                                                                    resultado.partidos.map((p) => (
+                                                                                        <tr key={p.partido_id} className="border-t">
+                                                                                            <td className="px-2 py-1">{p.FechaPartido ? formatDateShort(p.FechaPartido) : "-"}</td>
+                                                                                            <td className="px-2 py-1">{p.goles_en_partido}</td>
+                                                                                            <td className="px-2 py-1">{p.fk_lugarPartido ?? p.observaciones ?? "-"}</td>
+                                                                                        </tr>
+                                                                                    ))
+                                                                                ) : (
+                                                                                    <tr>
+                                                                                        <td colSpan="3" className="px-2 py-1">No hay detalle de partidos</td>
+                                                                                    </tr>
+                                                                                )}
+                                                                            </tbody>
+                                                                        </table>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+                                                    )}
+                                                </React.Fragment>
+                                            ))
                                         )}
                                     </tbody>
                                 </table>
@@ -520,19 +573,23 @@ export default function ListarTorneos({
                     </div>
 
                     <div className="flex items-center justify-center py-8">
-                        <img
-                            src={`/storage/${torneo[0].imgBannerInferiorIz}`}
-                            alt={torneo[0].nombreTorneo}
-                            className="w-1/6 h-auto mr-4 md:w-1/12"
-                        />
+                        {torneo && torneo[0] && torneo[0].imgBannerInferiorIz && (
+                            <img
+                                src={`/storage/${torneo[0].imgBannerInferiorIz}`}
+                                alt={torneo[0].nombreTorneo}
+                                className="w-1/6 h-auto mr-4 md:w-1/12"
+                            />
+                        )}
                         <div className="mx-4 text-sm text-center text-primary sm:text-base md:text-lg lg:text-xl xl:text-2xl 2xl:text-2xl">
-                            {torneo[0].Aval}
+                            {torneo && torneo[0] && torneo[0].Aval}
                         </div>
-                        <img
-                            src={`/storage/${torneo[0].imgBannerInferiorDe}`}
-                            alt={torneo[0].nombreTorneo}
-                            className="w-1/6 h-auto ml-4 md:w-1/12"
-                        />
+                        {torneo && torneo[0] && torneo[0].imgBannerInferiorDe && (
+                            <img
+                                src={`/storage/${torneo[0].imgBannerInferiorDe}`}
+                                alt={torneo[0].nombreTorneo}
+                                className="w-1/6 h-auto ml-4 md:w-1/12"
+                            />
+                        )}
                     </div>
                 </main>
             </div>

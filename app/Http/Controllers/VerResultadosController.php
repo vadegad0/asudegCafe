@@ -176,22 +176,89 @@ $resultados = DB::table('resultados_partidos as rs')
     ->get();
 
 
-            $resultadosGoles = DB::table('resultados_partidos as rs')
-            ->join('jugadores as j', 'rs.fk_jugador_id', '=', 'j.id')
-            ->join('equipos as e', 'j.fk_equipo', '=', 'e.id')
-            ->join('resultado_sorteos as rso', 'e.id', '=', 'rso.fk_equipo')
-            ->join('torneo as t', 'rso.fk_torneo', '=', 't.id')
-            ->where('t.id', $torneo_id)
-            ->select(
-        'j.nombreCompleto', 
-              'e.nombreEquipo', 
-              DB::raw('SUM(rs.goles) as goles')
-              )
-            ->groupBy('j.nombreCompleto', 'e.nombreEquipo',
-            )
-            ->havingRaw('SUM(rs.goles) >= 1')
-            ->orderBy('goles', 'desc')
-            ->get();
+/**
+         * NUEVA LÓGICA MEJORADA PARA GOLEADORES (SIN HORA)
+         * - Totales por jugador (SUM(rs.goles))
+         * - MIN/MAX fecha del partido (pf.FechaPartido)
+         * - detalle por partido (goles por partido) agrupado por jugador
+         */
+
+        // Totales + primeras/ultimas fechas + partidos_con_goles
+// Totales + primeras/ultimas fechas + partidos_con_goles
+$resultadosGolesTotales = DB::table('resultados_partidos as rs')
+    ->join('jugadores as j', 'rs.fk_jugador_id', '=', 'j.id')
+    ->join('equipos as e', 'j.fk_equipo', '=', 'e.id')
+    ->join('programaciones_faces as pf', 'rs.fk_programaciones_faces_id', '=', 'pf.id')
+    ->join('resultado_sorteos as rso', 'e.id', '=', 'rso.fk_equipo')
+    ->join('torneo as t', 'rso.fk_torneo', '=', 't.id')
+    ->where('t.id', $torneo_id)
+    ->select(
+        'j.id as jugador_id',
+        'j.nombreCompleto',
+        'e.nombreEquipo',
+        DB::raw('SUM(COALESCE(rs.goles, 0)) as goles'),
+        DB::raw('MIN(pf.FechaPartido) as primera_fecha'),
+        DB::raw('MAX(pf.FechaPartido) as ultima_fecha'),
+        DB::raw('COUNT(DISTINCT pf.id) as partidos_con_goles')
+    )
+    ->groupBy('j.id', 'j.nombreCompleto', 'e.nombreEquipo')
+    // asegurar que la suma sea > 0 (evita NULL/0)
+    ->havingRaw('COALESCE(SUM(COALESCE(rs.goles,0)), 0) > 0')
+    ->orderBy('goles', 'desc')
+    ->get();
+
+// Si no hay goleadores, mantenemos la colección vacía
+if ($resultadosGolesTotales->isEmpty()) {
+    $resultadosGoles = collect([]);
+} else {
+    // Obtener detalle por partido (solo fecha, sin hora)
+    $jugadorIds = $resultadosGolesTotales->pluck('jugador_id')->toArray();
+
+    $partidosPorJugador = DB::table('resultados_partidos as rs')
+        ->join('programaciones_faces as pf', 'rs.fk_programaciones_faces_id', '=', 'pf.id')
+        ->join('jugadores as j', 'rs.fk_jugador_id', '=', 'j.id')
+        ->join('equipos as e', 'j.fk_equipo', '=', 'e.id')
+        ->join('resultado_sorteos as rso', 'e.id', '=', 'rso.fk_equipo')
+        ->join('torneo as t', 'rso.fk_torneo', '=', 't.id')
+        ->whereIn('j.id', $jugadorIds)
+        ->where('t.id', $torneo_id)
+        ->select(
+            'j.id as jugador_id',
+            'pf.id as partido_id',
+            'pf.FechaPartido',
+            DB::raw('SUM(COALESCE(rs.goles,0)) as goles_en_partido'),
+            'pf.fk_lugarPartido',
+            'rs.observaciones'
+        )
+        ->groupBy('j.id', 'pf.id', 'pf.FechaPartido', 'pf.fk_lugarPartido', 'rs.observaciones')
+        // asegurar que en el detalle solo queden partidos con goles > 0
+        ->havingRaw('SUM(COALESCE(rs.goles,0)) > 0')
+        ->orderBy('pf.FechaPartido', 'asc')
+        ->get()
+        ->groupBy('jugador_id');
+
+    // Fusionar detalles con totales
+    $resultadosGoles = $resultadosGolesTotales->map(function ($row) use ($partidosPorJugador) {
+        $detalles = $partidosPorJugador->get($row->jugador_id, collect());
+        $row->partidos = $detalles->map(function ($p) {
+            return [
+                'partido_id' => $p->partido_id,
+                'FechaPartido' => $p->FechaPartido,
+                'goles_en_partido' => intval($p->goles_en_partido),
+                'fk_lugarPartido' => $p->fk_lugarPartido,
+                'observaciones' => $p->observaciones,
+            ];
+        })->values();
+        $row->goles = intval($row->goles);
+        $row->partidos_con_goles = intval($row->partidos_con_goles);
+        return $row;
+    })
+    // filtro adicional en PHP para garantizar que no haya jugadores con 0 (defensa extra)
+    ->filter(function($r) {
+        return isset($r->goles) && intval($r->goles) > 0;
+    })->values();
+}
+
 
         /** ================================
          *  5. Juego Limpio con Suspensiones
